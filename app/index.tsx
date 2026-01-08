@@ -1,34 +1,48 @@
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect } from 'react';
 import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import React from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useAuth } from '../context/AuthContext';
 
 export default function SplashScreen() {
+    const { userToken, isLoading } = useAuth();
+
+    useEffect(() => {
+        if (!isLoading) {
+            console.log('Auth loaded, redirecting...', { userToken });
+            if (userToken) {
+                router.replace('/(tabs)');
+            } else {
+                router.replace('/auth/login');
+            }
+        }
+    }, [isLoading, userToken]);
+
     const handleGetStarted = () => {
-        router.replace('/(tabs)');
+        if (userToken) {
+            router.replace('/(tabs)');
+        } else {
+            router.replace('/auth/login');
+        }
     };
 
     return (
-        <LinearGradient
-            colors={['#4ADE80', '#22C55E']} // Green Gradient
-            style={styles.container}
-        >
-            <StatusBar style="light" />
-
+        <LinearGradient colors={['#4ADE80', '#22C55E']} style={styles.container}>
             <View style={styles.content}>
-                <View style={styles.iconContainer}>
-                    <Ionicons name="basket" size={60} color="#22C55E" />
-                </View>
-
                 <Text style={styles.title}>Smart Grocery Market</Text>
-                <Text style={styles.subtitle}>Your Daily Needs, Delivered Smartly</Text>
+                <Text style={styles.subtitle}>
+                    {isLoading ? "Checking authentication..." : "Your Daily Needs, Delivered Smartly"}
+                </Text>
 
                 <TouchableOpacity style={styles.button} onPress={handleGetStarted}>
                     <Text style={styles.buttonText}>Get Started</Text>
-                    <Ionicons name="arrow-forward" size={20} color="#22C55E" style={{ marginLeft: 8 }} />
                 </TouchableOpacity>
+
+                {isLoading && (
+                    <Text style={{ marginTop: 20, color: 'white', opacity: 0.7 }}>
+                        Taking too long? Tap "Get Started"
+                    </Text>
+                )}
             </View>
         </LinearGradient>
     );
@@ -44,20 +58,6 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 20,
     },
-    iconContainer: {
-        width: 100,
-        height: 100,
-        backgroundColor: 'white',
-        borderRadius: 50,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 20,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 5,
-    },
     title: {
         fontSize: 28,
         fontWeight: 'bold',
@@ -68,21 +68,15 @@ const styles = StyleSheet.create({
     subtitle: {
         fontSize: 16,
         color: 'rgba(255,255,255,0.9)',
-        marginBottom: 50,
+        marginBottom: 30,
         textAlign: 'center',
     },
     button: {
         backgroundColor: 'white',
-        paddingVertical: 16,
-        paddingHorizontal: 32,
+        paddingVertical: 12,
+        paddingHorizontal: 24,
         borderRadius: 30,
-        flexDirection: 'row',
         alignItems: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 5,
     },
     buttonText: {
         color: '#22C55E',
