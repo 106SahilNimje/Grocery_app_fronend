@@ -8,6 +8,24 @@ const api = axios.create({
     },
 });
 
+// Add request interceptor for debugging
+api.interceptors.request.use(request => {
+    console.log('Starting Request:', request.method?.toUpperCase(), request.url);
+    return request;
+});
+
+api.interceptors.response.use(response => {
+    console.log('Response:', response.status, response.config.url);
+    return response;
+}, error => {
+    console.error('API Error:', error.message);
+    if (error.response) {
+        console.error('Error Data:', error.response.data);
+        console.error('Error Status:', error.response.status);
+    }
+    return Promise.reject(error);
+});
+
 export const authService = {
     signup: async (data: any) => {
         try {
