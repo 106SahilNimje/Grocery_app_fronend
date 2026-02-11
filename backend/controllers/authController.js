@@ -1,6 +1,7 @@
 const { admin, db } = require("../config/firebase");
 const axios = require("axios");
 const nodemailer = require("nodemailer");
+const User = require("../models/User"); // Import User model
 
 // Nodemailer Transporter
 // NOTE: Use environment variables for real credentials
@@ -13,13 +14,31 @@ const transporter = nodemailer.createTransport({
 });
 
 exports.signup = async (req, res) => {
-    const { email, password, displayName } = req.body;
+    const { email, password, displayName, otp } = req.body;
     try {
+        // Verify OTP from signup_otps collection
+        const otpDoc = await db.collection("signup_otps").doc(email).get();
+
+        if (!otpDoc.exists) {
+            return res.status(400).json({ error: "OTP not found or expired. Please request a new one." });
+        }
+
+        const otpData = otpDoc.data();
+        if (otpData.otp !== otp) {
+            return res.status(400).json({ error: "Invalid OTP" });
+        }
+
+        if (Date.now() > otpData.expiresAt) {
+            return res.status(400).json({ error: "OTP expired. Please request a new one." });
+        }
+
+        // Proceed with signup
         const userRecord = await admin.auth().createUser({
             email,
             password,
             displayName,
         });
+
         // Create user profile in Firestore (optional but recommended)
         await db.collection("users").doc(userRecord.uid).set({
             email,
@@ -27,14 +46,66 @@ exports.signup = async (req, res) => {
             createdAt: new Date().toISOString(),
         });
 
+        // Create user in MongoDB
+        const newUser = new User({
+            name: displayName || email.split('@')[0],
+            email: email,
+            password: "managed_by_firebase", // Placeholder since auth is via Firebase
+            createdAt: new Date(),
+        });
+        await newUser.save();
+
+        // Delete used signup OTP
+        await db.collection("signup_otps").doc(email).delete();
+
         res.status(201).json({
             message: "User created successfully",
             uid: userRecord.uid,
             email: userRecord.email,
-            displayName: userRecord.displayName
+            displayName: userRecord.displayName,
+            _id: newUser._id
         });
     } catch (error) {
+        console.error("Signup Error:", error);
         res.status(400).json({ error: error.message });
+    }
+};
+
+exports.sendSignupOTP = async (req, res) => {
+    const { email } = req.body;
+    try {
+        // Check if user already exists in Firebase
+        try {
+            await admin.auth().getUserByEmail(email);
+            return res.status(400).json({ error: "Email already registered" });
+        } catch (error) {
+            // User not found in Firebase, proceed
+        }
+
+        // Generate 6-digit OTP
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
+
+        // Store OTP in Firestore
+        await db.collection("signup_otps").doc(email).set({
+            otp,
+            expiresAt,
+        });
+
+        // Send Email
+        const mailOptions = {
+            from: process.env.EMAIL_USER,
+            to: email,
+            subject: "Verify your email - Smart Grocery Market",
+            text: `Your verification code for Smart Grocery Market is: ${otp}. It expires in 10 minutes.`,
+        };
+
+        await transporter.sendMail(mailOptions);
+
+        res.status(200).json({ message: "OTP sent to email" });
+    } catch (error) {
+        console.error("Send OTP Error:", error);
+        res.status(500).json({ error: error.message });
     }
 };
 
@@ -51,7 +122,27 @@ exports.login = async (req, res) => {
             returnSecureToken: true,
         });
 
-        res.status(200).json(response.data);
+        // Fetch MongoDB user ID
+        let user = await User.findOne({ email });
+
+        if (!user) {
+            console.log("User missing in MongoDB, creating now...");
+            // Auto-create user in MongoDB if missing (Sync with Firebase)
+            user = new User({
+                name: response.data.displayName || email.split('@')[0],
+                email: email,
+                password: "managed_by_firebase",
+                createdAt: new Date(),
+            });
+            await user.save();
+        }
+
+        res.status(200).json({
+            ...response.data,
+            _id: user._id,
+            name: user.name,
+            email: user.email
+        });
     } catch (error) {
         res.status(400).json({ error: error.response?.data?.error?.message || error.message });
     }
@@ -141,5 +232,28 @@ exports.resetPassword = async (req, res) => {
         res.status(200).json({ message: "Password updated successfully" });
     } catch (error) {
         res.status(500).json({ error: error.message });
+    }
+};
+
+exports.getMe = async (req, res) => {
+    try {
+        const token = req.headers.authorization?.split(" ")[1];
+        if (!token) {
+            return res.status(401).json({ error: "Unauthorized: No token provided" });
+        }
+
+        const decodedToken = await admin.auth().verifyIdToken(token);
+        const email = decodedToken.email;
+
+        const user = await User.findOne({ email });
+
+        if (!user) {
+            return res.status(404).json({ error: "User not found" });
+        }
+
+        res.status(200).json(user);
+    } catch (error) {
+        console.error("Auth Error:", error);
+        res.status(401).json({ error: "Unauthorized: Invalid token" });
     }
 };

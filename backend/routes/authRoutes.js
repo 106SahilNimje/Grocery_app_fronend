@@ -1,11 +1,14 @@
 const express = require("express");
-const { signup, login, forgotPassword, verifyOtp, resetPassword } = require("../controllers/authController");
 const router = express.Router();
+const authController = require("../controllers/authController");
 
-router.post("/signup", signup);
-router.post("/login", login);
-router.post("/forgot-password", forgotPassword);
-router.post("/verify-otp", verifyOtp);
-router.post("/reset-password", resetPassword);
+router.post("/signup", authController.signup);
+router.post("/send-signup-otp", authController.sendSignupOTP);
+router.post("/login", authController.login);
+router.post("/forgot-password", authController.forgotPassword);
+router.post("/forget-password", authController.forgotPassword); // Alias for compatibility
+router.post("/verify-otp", authController.verifyOtp);
+router.post("/reset-password", authController.resetPassword);
+router.get("/me", authController.getMe);
 
 module.exports = router;
