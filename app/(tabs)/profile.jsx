@@ -50,7 +50,7 @@ export default function ProfileScreen() {
                         </View>
                     </View>
                     <Text style={styles.userName}>{userData?.displayName || 'User'}</Text>
-                    <Text style={styles.userPhone}>+91 98765 43210</Text>
+                    <Text style={styles.userPhone}>+91 XXXXX XXXXX</Text>
                     <Text style={styles.userEmail}>{userData?.email || 'user@email.com'}</Text>
                 </View>
 
@@ -64,7 +64,8 @@ export default function ProfileScreen() {
                                 item.isLogout ? handleLogout :
                                     item.id === '1' ? () => router.push('/(tabs)/orders') :
                                         item.id === '2' ? () => router.push('/profile/saved-addresses') :
-                                            () => { }
+                                            item.id === '3' ? () => router.push('/profile/payments') :
+                                                () => { }
                             }
                         >
                             <View style={[styles.iconBox, { backgroundColor: item.color }]}>

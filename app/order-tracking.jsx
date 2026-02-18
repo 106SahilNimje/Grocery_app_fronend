@@ -106,6 +106,17 @@ export default function OrderTrackingScreen() {
                         order.orderStatus === 'Cancelled' ? { color: '#EF4444' } : { color: '#22C55E' }
                         ]}>{order.orderStatus}</Text>
                     </View>
+
+                    {/* Payment Method Badge */}
+                    <View style={[styles.paymentBadge,
+                    order.paymentId ? { backgroundColor: '#E0E7FF' } : { backgroundColor: '#FFF7ED' }
+                    ]}>
+                        <Text style={[styles.paymentText,
+                        order.paymentId ? { color: '#4338CA' } : { color: '#C2410C' }
+                        ]}>
+                            {order.paymentId ? 'Paid Online (Razorpay)' : 'Cash on Delivery'}
+                        </Text>
+                    </View>
                 </View>
 
                 {/* Timeline */}
@@ -245,6 +256,17 @@ const styles = StyleSheet.create({
         borderRadius: 6,
     },
     statusText: {
+        fontSize: 12,
+        fontWeight: 'bold',
+    },
+    paymentBadge: {
+        alignSelf: 'flex-start',
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 6,
+        marginTop: 8,
+    },
+    paymentText: {
         fontSize: 12,
         fontWeight: 'bold',
     },

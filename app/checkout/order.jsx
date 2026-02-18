@@ -17,6 +17,7 @@ import { useCart } from '../../context/CartContext';
 import { Config } from '../../constants/Config';
 import { useAuth } from '../../context/AuthContext';
 import axios from 'axios';
+import RazorpayCheckout from 'react-native-razorpay';
 
 export default function OrderSummaryScreen() {
     const router = useRouter();
@@ -27,6 +28,7 @@ export default function OrderSummaryScreen() {
     // Parse address from params
     const [address, setAddress] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState('razorpay'); // 'razorpay' or 'cod'
 
     useEffect(() => {
         if (params.address) {
@@ -42,6 +44,13 @@ export default function OrderSummaryScreen() {
 
     const getImageUrl = (url) => {
         if (!url) return 'https://placehold.co/100';
+
+        // Handle relative paths (new backend logic)
+        if (url.startsWith('uploads/')) {
+            const baseUrl = Config.API_URL.replace('/api', '');
+            return `${baseUrl}/${url}`;
+        }
+
         if (url.includes('localhost')) {
             const baseUrl = Config.API_URL.replace('/api', '');
             return url.replace('http://localhost:5000', baseUrl);
@@ -70,34 +79,46 @@ export default function OrderSummaryScreen() {
             return;
         }
 
+        const totalAmount = getCartTotal();
+        const deliveryCharge = totalAmount > 500 ? 0 : 40;
+        const finalTotal = totalAmount + deliveryCharge;
+
+        const orderData = {
+            user: userId,
+            items: cartItems.map(item => ({
+                product: item.productId,
+                name: item.name,
+                quantity: item.quantity,
+                price: item.price,
+                image: item.image
+            })),
+            totalAmount: finalTotal,
+            shippingAddress: `${address.name}, ${address.houseNo}, ${address.street}, ${address.city}, ${address.pincode} - ${address.phone}`,
+            phone: address.phone
+        };
+
+        if (paymentMethod === 'cod') {
+            // Existing COD logic or alert that only online is supported if desired
+            // For now, let's keep it simple or implement if previous code supported it.
+            // The prompt asked for Razorpay integration specifically.
+            // But let's support both properly.
+            placeCodOrder(orderData, totalAmount);
+        } else {
+            // Razorpay Flow
+            startRazorpayPayment(orderData, finalTotal);
+        }
+    };
+
+    const placeCodOrder = async (orderData, totalAmount) => {
         setLoading(true);
-
         try {
-            const totalAmount = getCartTotal();
-            const deliveryCharge = totalAmount > 500 ? 0 : 40;
-            const finalTotal = totalAmount + deliveryCharge;
-
-            const orderData = {
-                user: userId,
-                items: cartItems.map(item => ({
-                    product: item.productId,
-                    name: item.name,
-                    quantity: item.quantity,
-                    price: item.price
-                })),
-                totalAmount: finalTotal,
-                shippingAddress: `${address.name}, ${address.houseNo}, ${address.street}, ${address.city}, ${address.pincode} - ${address.phone}`,
-                phone: address.phone // Send phone for WhatsApp notification
-            };
-
-            console.log("Sending Order Payload:", JSON.stringify(orderData));
-
+            console.log("Sending COD Order Payload:", JSON.stringify(orderData));
             const response = await axios.post(`${Config.API_URL}/orders`, orderData);
 
             if (response.status === 201) {
                 Alert.alert(
                     "Order Placed!",
-                    "Your order has been placed successfully. Thank you for shopping with us.",
+                    "Your order has been placed successfully via Cash on Delivery.",
                     [
                         {
                             text: "OK",
@@ -111,12 +132,87 @@ export default function OrderSummaryScreen() {
             }
         } catch (error) {
             console.error("Place Order Error:", error);
-            if (error.response) {
-                console.error("Server Error Data:", error.response.data);
-                Alert.alert("Error", `Failed to place order: ${error.response.data.error || "Server Error"}`);
-            } else {
-                Alert.alert("Error", "Failed to place order. Please try again.");
-            }
+            const msg = error.response?.data?.error || "Failed to place order.";
+            Alert.alert("Error", msg);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const startRazorpayPayment = async (orderData, amount) => {
+        setLoading(true);
+        try {
+            // 1. Create Order on Backend
+            const orderResponse = await axios.post(`${Config.API_URL}/payment/create-order`, {
+                amount: amount,
+                currency: 'INR',
+                receipt: `receipt_${Date.now()}`,
+                notes: {
+                    userId: orderData.user,
+                    address: orderData.shippingAddress
+                }
+            });
+
+            const { order } = orderResponse.data;
+            const options = {
+                description: 'Order Payment',
+                image: 'https://your-logo-url.com/logo.png', // Optional: Add your app logo URL here
+                currency: 'INR',
+                key: Config.RAZORPAY_KEY_ID,
+                amount: order.amount,
+                name: 'Smart Grocery Market',
+                order_id: order.id,
+                prefill: {
+                    email: userData.email,
+                    contact: address.phone,
+                    name: userData.name || address.name
+                },
+                theme: { color: '#22C55E' }
+            };
+
+            RazorpayCheckout.open(options).then(async (data) => {
+                // handle success
+                console.log("Razorpay Success:", data);
+                // 2. Verify Payment on Backend
+                try {
+                    const verificationResponse = await axios.post(`${Config.API_URL}/payment/verify-payment`, {
+                        razorpay_order_id: data.razorpay_order_id,
+                        razorpay_payment_id: data.razorpay_payment_id,
+                        razorpay_signature: data.razorpay_signature,
+                        orderData: orderData
+                    });
+
+                    if (verificationResponse.data.success) {
+                        Alert.alert(
+                            "Payment Successful",
+                            "Your order has been placed successfully.",
+                            [
+                                {
+                                    text: "OK",
+                                    onPress: () => {
+                                        clearCart();
+                                        router.replace('/(tabs)/orders');
+                                    }
+                                }
+                            ]
+                        );
+                    } else {
+                        Alert.alert("Payment Verification Failed", "Please contact support.");
+                    }
+                } catch (verifyError) {
+                    console.error("Verification API Error:", verifyError);
+                    Alert.alert("Error", "Payment verification failed backend.");
+                }
+            }).catch((error) => {
+                // handle failure
+                console.error("Razorpay Error:", error);
+                const errorMsg = error.description || error.reason || "Payment cancelled or failed.";
+                Alert.alert("Payment Failed", errorMsg);
+            });
+
+        } catch (error) {
+            console.error("Razorpay Setup Error:", error);
+            Alert.alert("Error", "Could not initiate payment. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -198,11 +294,30 @@ export default function OrderSummaryScreen() {
                 {/* Payment Method */}
                 <View style={styles.section}>
                     <Text style={styles.sectionTitle}>Payment Method</Text>
-                    <View style={styles.paymentCard}>
-                        <Ionicons name="cash-outline" size={24} color="#22C55E" />
+
+                    {/* Razorpay Option */}
+                    <TouchableOpacity
+                        style={[styles.paymentCard, paymentMethod === 'razorpay' && styles.paymentCardSelected]}
+                        onPress={() => setPaymentMethod('razorpay')}
+                    >
+                        <Ionicons name="card-outline" size={24} color={paymentMethod === 'razorpay' ? '#22C55E' : '#6B7280'} />
+                        <Text style={styles.paymentText}>Pay Online (Razorpay)</Text>
+                        {paymentMethod === 'razorpay' && (
+                            <Ionicons name="checkmark-circle" size={24} color="#22C55E" style={{ marginLeft: 'auto' }} />
+                        )}
+                    </TouchableOpacity>
+
+                    {/* COD Option */}
+                    <TouchableOpacity
+                        style={[styles.paymentCard, paymentMethod === 'cod' && styles.paymentCardSelected, { marginTop: 12 }]}
+                        onPress={() => setPaymentMethod('cod')}
+                    >
+                        <Ionicons name="cash-outline" size={24} color={paymentMethod === 'cod' ? '#22C55E' : '#6B7280'} />
                         <Text style={styles.paymentText}>Cash upon Delivery</Text>
-                        <Ionicons name="checkmark-circle" size={24} color="#22C55E" style={{ marginLeft: 'auto' }} />
-                    </View>
+                        {paymentMethod === 'cod' && (
+                            <Ionicons name="checkmark-circle" size={24} color="#22C55E" style={{ marginLeft: 'auto' }} />
+                        )}
+                    </TouchableOpacity>
                 </View>
 
                 {/* Bill Details */}
@@ -243,7 +358,9 @@ export default function OrderSummaryScreen() {
                         <ActivityIndicator size="small" color="white" />
                     ) : (
                         <>
-                            <Text style={styles.placeOrderText}>Place Order</Text>
+                            <Text style={styles.placeOrderText}>
+                                {paymentMethod === 'razorpay' ? 'Pay Now' : 'Place Order'}
+                            </Text>
                             <Ionicons name="chevron-forward" size={20} color="white" />
                         </>
                     )}
@@ -410,6 +527,10 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: 1,
+        borderColor: '#E5E7EB', // Default gray border
+        // backgroundColor: '#F0FDF4', // Removed default green background
+    },
+    paymentCardSelected: {
         borderColor: '#22C55E',
         backgroundColor: '#F0FDF4',
     },

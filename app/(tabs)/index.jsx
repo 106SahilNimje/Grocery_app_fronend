@@ -158,6 +158,13 @@ export default function HomeScreen() {
 
     const getImageUrl = (url) => {
         if (!url) return null;
+
+        // Handle relative paths (new backend logic)
+        if (url.startsWith('uploads/')) {
+            const baseUrl = Config.API_URL.replace('/api', '');
+            return `${baseUrl}/${url}`;
+        }
+
         // Replace localhost with the IP from Config
         if (url.includes('localhost')) {
             const baseUrl = Config.API_URL.replace('/api', '');

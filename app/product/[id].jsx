@@ -74,6 +74,13 @@ export default function ProductDetails() {
 
     const getImageUrl = (url) => {
         if (!url) return 'https://placehold.co/400';
+
+        // Handle relative paths (new backend logic)
+        if (url.startsWith('uploads/')) {
+            const baseUrl = Config.API_URL.replace('/api', '');
+            return `${baseUrl}/${url}`;
+        }
+
         // Replace localhost with the IP from Config
         if (url.includes('localhost')) {
             const baseUrl = Config.API_URL.replace('/api', '');

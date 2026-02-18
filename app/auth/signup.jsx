@@ -21,12 +21,16 @@ export default function SignupScreen() {
 
         setLoading(true);
         try {
-            await authService.sendSignupOTP(email);
-            // Navigate to verification screen
-            router.push({
-                pathname: '/auth/verify-signup',
-                params: { name, email, password }
+            // Direct Signup without OTP
+            await authService.signup({
+                email,
+                password,
+                displayName: name
             });
+
+            Alert.alert('Success', 'Account created successfully!', [
+                { text: 'Login', onPress: () => router.replace('/auth/login') }
+            ]);
         } catch (error) {
             Alert.alert('Signup Error', error.message || 'Something went wrong');
         } finally {

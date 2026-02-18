@@ -35,6 +35,22 @@ export default function LoginScreen() {
         }
     };
 
+    const runHealthCheck = async () => {
+        setLoading(true);
+        try {
+            console.log("Testing connection to: https://grocery-app-backend-0mdx.onrender.com/api/products");
+            const response = await fetch('https://grocery-app-backend-0mdx.onrender.com/api/products');
+            const json = await response.json();
+            console.log("Health Check Result:", json ? "Data received" : "No data");
+            Alert.alert("Success", `Connected to Server!\nStatus: ${response.status}`);
+        } catch (error) {
+            console.error("Health Check Error:", error);
+            Alert.alert("Connection Failed", `Could not reach server.\nError: ${error.message}`);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     return (
         <LinearGradient colors={['#4ADE80', '#22C55E']} style={styles.container}>
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
@@ -96,6 +112,14 @@ export default function LoginScreen() {
                                 </TouchableOpacity>
                             </Link>
                         </View>
+
+                        <TouchableOpacity
+                            style={[styles.button, { backgroundColor: '#FFD700', marginTop: 10 }]}
+                            onPress={runHealthCheck}
+                            disabled={loading}
+                        >
+                            <Text style={[styles.buttonText, { color: 'black' }]}>Test Server Connection</Text>
+                        </TouchableOpacity>
                     </View>
                 </ScrollView>
             </KeyboardAvoidingView>

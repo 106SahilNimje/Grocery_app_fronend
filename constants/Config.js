@@ -8,4 +8,5 @@ const API_URL = Platform.select({
 
 export const Config = {
     API_URL,
+    RAZORPAY_KEY_ID: 'rzp_test_S2vW6gmTzJjbW2', // Razorpay Test Key ID
 };

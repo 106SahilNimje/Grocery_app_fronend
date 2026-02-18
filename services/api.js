@@ -1,47 +1,71 @@
 import axios from 'axios';
 import { Config } from '../constants/Config';
 
+// Create Axios instance
 const api = axios.create({
-    baseURL: Config.API_URL,
+    baseURL: 'https://grocery-app-backend-0mdx.onrender.com/api',
+    timeout: 30000, // Increased to 30s for slow cold starts on Render
     headers: {
         'Content-Type': 'application/json',
+        'Accept': 'application/json',
     },
-    timeout: 10000, // 10 seconds timeout
 });
 
-// Request interceptor
+// Request Interceptor
 api.interceptors.request.use(
-    request => {
+    async (config) => {
+        // You can add auth tokens here if needed
+        // const token = await AsyncStorage.getItem('token');
+        // if (token) {
+        //     config.headers.Authorization = `Bearer ${token}`;
+        // }
+
         if (__DEV__) {
-            console.log('🚀 API Request:', request.method?.toUpperCase(), request.url);
+            console.log(`🚀 API Request: ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);
         }
-        return request;
+        return config;
     },
-    error => {
+    (error) => {
         console.error('❌ Request Error:', error);
         return Promise.reject(error);
     }
 );
 
-// Response interceptor
+// Response Interceptor
 api.interceptors.response.use(
-    response => {
+    (response) => {
         if (__DEV__) {
-            console.log('✅ API Response:', response.status, response.config.url);
+            console.log(`✅ API Response: ${response.status} ${response.config.url}`);
         }
         return response;
     },
-    error => {
-        console.error('❌ API Error:', error.message);
-        if (error.response) {
-            console.error('   Status:', error.response.status);
-            console.error('   Data:', error.response.data);
-        } else if (error.request) {
-            console.error('   No response received');
-        } else {
-            console.error('   Error setting up request:', error.message);
+    (error) => {
+        // Detailed Error Logging
+        const errorDetails = {
+            message: error.message,
+            code: error.code,
+            status: error.response?.status,
+            data: error.response?.data,
+        };
+
+        console.error('❌ API Error:', errorDetails);
+
+        // Handle specific error cases
+        if (error.code === 'ECONNABORTED') {
+            return Promise.reject(new Error('Request timed out. Please check your internet connection.'));
         }
-        return Promise.reject(error);
+
+        if (error.response) {
+            // Backend returned an error response (4xx, 5xx)
+            const backendMessage = error.response.data?.error || error.response.data?.message;
+            return Promise.reject(new Error(backendMessage || `Server Error (${error.response.status})`));
+        } else if (error.request) {
+            // Request was made but no response received (Network Error)
+            return Promise.reject(new Error('Network Error. No response from server.'));
+        } else {
+            // Something happened in setting up the request
+            return Promise.reject(new Error(error.message));
+        }
     }
 );
 

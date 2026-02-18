@@ -1,6 +1,7 @@
 import api from './api';
 
 export const authService = {
+    // Signup: POST /api/auth/signup
     signup: async (data) => {
         try {
             const response = await api.post('/auth/signup', data);
@@ -10,6 +11,7 @@ export const authService = {
         }
     },
 
+    // Send Signup OTP: POST /api/auth/send-signup-otp
     sendSignupOTP: async (email) => {
         try {
             const response = await api.post('/auth/send-signup-otp', { email });
@@ -19,6 +21,7 @@ export const authService = {
         }
     },
 
+    // Login: POST /api/auth/login
     login: async (data) => {
         try {
             const response = await api.post('/auth/login', data);
@@ -28,8 +31,11 @@ export const authService = {
         }
     },
 
+    // Forgot Password OTP: POST /api/auth/forget-password (or /forgot-password)
+    // Note: User specifically asked for /forget-password support in backend
     forgotPassword: async (email) => {
         try {
+            // Trying standard endpoint first, backend has alias for both
             const response = await api.post('/auth/forgot-password', { email });
             return response.data;
         } catch (error) {
@@ -37,6 +43,8 @@ export const authService = {
         }
     },
 
+    // Verify OTP: POST /api/auth/verify-otp
+    // Used for both Signup verification and Password Reset verification
     verifyOtp: async (data) => {
         try {
             const response = await api.post('/auth/verify-otp', data);
@@ -46,6 +54,7 @@ export const authService = {
         }
     },
 
+    // Reset Password: POST /api/auth/reset-password
     resetPassword: async (data) => {
         try {
             const response = await api.post('/auth/reset-password', data);
@@ -65,7 +74,6 @@ const handleApiError = (error) => {
     }
 
     if (typeof backendError === 'string') {
-        // Truncate if it's a long HTML string (often happens with server errors 500)
         const message = backendError.length > 100 ? backendError.substring(0, 100) + '...' : backendError;
         return new Error(message);
     }

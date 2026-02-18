@@ -53,6 +53,13 @@ export default function OrdersScreen() {
 
     const getImageUrl = (url) => {
         if (!url) return 'https://placehold.co/100';
+
+        // Handle relative paths (new backend logic)
+        if (url.startsWith('uploads/')) {
+            const baseUrl = Config.API_URL.replace('/api', '');
+            return `${baseUrl}/${url}`;
+        }
+
         if (url.includes('localhost')) {
             const baseUrl = Config.API_URL.replace('/api', '');
             return url.replace('http://localhost:5000', baseUrl);
